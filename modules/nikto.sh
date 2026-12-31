@@ -170,13 +170,26 @@ echo "Request pacing: 1 second; maximum runtime: 300 seconds"
 # Tuning 1/2/3/b covers interesting files, misconfiguration, information
 # disclosure and software identification. DoS and other intrusive categories
 # are excluded. Explicit config disables update prompts and telemetry checks.
+NIKTO_STDOUT="$AUTH_TMP/nikto.stdout"
+NIKTO_STDERR="$AUTH_TMP/nikto.stderr"
+DIAG="$OUT/nikto.runtime.log"
+
 if nikto -config "$CONFIG" -host "$NORMALIZED" -port 443 -ssl \
   -nointeractive -nocheck -maxtime 300s -Pause 1 -timeout 10 \
-  -Tuning 123b -Format txt -output "$OUT/nikto.txt"; then
+  -Tuning 123b -Format txt -output "$OUT/nikto.txt" \
+  >"$NIKTO_STDOUT" 2>"$NIKTO_STDERR"; then
   EXIT_CODE=0
 else
   EXIT_CODE=$?
 fi
+
+{
+  printf '%s\\n' '=== Nikto stdout ==='
+  cat "$NIKTO_STDOUT"
+  printf '%s\\n' '=== Nikto stderr ==='
+  cat "$NIKTO_STDERR"
+} > "$DIAG"
+chmod 600 "$DIAG"
 hunt_stop_check
 runner_mark_done "$STAGE_DIR" "$EXIT_CODE"
 hunt_info "Nikto complete. Output: $OUT/nikto.txt"
