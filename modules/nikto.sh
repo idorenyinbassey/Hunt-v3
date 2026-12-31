@@ -35,6 +35,7 @@ OUT="$STAGE_DIR/output"
 mkdir -p "$OUT"
 
 umask 077
+mkdir -p "$ROOT/private/ai"
 AUTH_TMP="$(mktemp -d "$ROOT/private/ai/nikto.XXXXXX")"
 chmod 700 "$AUTH_TMP"
 trap 'rm -rf "$AUTH_TMP"' EXIT
