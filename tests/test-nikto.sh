@@ -59,8 +59,8 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$ROOT/private/ai" "$ROOT/targets/$LABEL"
-: > "$ROOT/private/sessions/data/$LABEL.age"
-printf 'host=example.test\n' > "$ROOT/private/sessions/metadata/$LABEL.meta"
+printf 'fake-age-ciphertext\n' > "$ROOT/private/sessions/data/$LABEL.age"
+printf 'label=%s\nhost=example.test\npayload_version=1\n' "$LABEL" > "$ROOT/private/sessions/metadata/$LABEL.meta"
 printf '{"version":1,"label":"%s","host":"example.test","cookie":"Cookie: sessionid=fake-cookie-value; theme=dark"}\n' "$LABEL" > "$TMP/session.json"
 export FAKE_SESSION_JSON="$TMP/session.json"
 
