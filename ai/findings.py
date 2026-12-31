@@ -201,7 +201,7 @@ def collect(label, host):
             line = line.strip()
             if not line.startswith("+") or count >= 100:
                 continue
-            match = re.match(r"^\\+\\s+(/[^\\s:]*)(?::\\s*(.*))?$", line)
+            match = re.match(r"^\+\s+(/[^\s:]*)(?::\s*(.*))?$", line)
             if match:
                 location = f"https://{host}{match.group(1) or '/'}"
                 detail = match.group(2) or line.lstrip("+ ").strip()
