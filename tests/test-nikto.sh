@@ -50,7 +50,34 @@ cat > "$FAKEBIN/age" <<'AGE'
 [ "${1:-}" = "-d" ] || exit 1
 cat "$FAKE_SESSION_JSON"
 AGE
-chmod 700 "$FAKEBIN/nikto" "$FAKEBIN/age"
+cat > "$FAKEBIN/curl" <<'CURL'
+#!/usr/bin/env bash
+headers=""; body=""; url=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -D) headers="$2"; shift 2 ;;
+    -o) body="$2"; shift 2 ;;
+    -w) shift 2 ;;
+    -H) cookie_file="${2#@}"; [ -f "$cookie_file" ] && grep -q '^Cookie:' "$cookie_file" || exit 91; shift 2 ;;
+    -*) shift ;;
+    *) url="$1"; shift ;;
+  esac
+done
+case "$url" in
+  https://example.test/dashboard)
+    printf 'HTTP/1.1 302 Found\r\nLocation: /dashboard.php\r\n\r\n' > "$headers"
+    : > "$body"
+    printf '302'
+    ;;
+  https://example.test/dashboard.php)
+    printf 'HTTP/1.1 200 OK\r\n\r\n' > "$headers"
+    printf '%s' "${PREFLIGHT_BODY:-Logout}" > "$body"
+    printf '200'
+    ;;
+  *) exit 92 ;;
+esac
+CURL
+chmod 700 "$FAKEBIN/nikto" "$FAKEBIN/age" "$FAKEBIN/curl"
 
 cleanup() {
   rm -rf "$ROOT/targets/$LABEL" "$ROOT/runs/$LABEL" "$TMP"
@@ -58,8 +85,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mkdir -p "$ROOT/private/ai" "$ROOT/targets/$LABEL"
+mkdir -p "$ROOT/private/ai" "$ROOT/targets/$LABEL/loot/auth"
 printf 'fake-age-ciphertext\n' > "$ROOT/private/sessions/data/$LABEL.age"
+{
+  printf '# HUNT_AUTH_CONFIG_V2\n'
+  printf 'TEST_URL=%s\n' "$(printf '%s' 'https://example.test/dashboard' | base64 | tr -d '\n')"
+  printf 'SUCCESS_STRING=%s\n' "$(printf '%s' 'Logout' | base64 | tr -d '\n')"
+} > "$ROOT/targets/$LABEL/loot/auth/config.env"
+chmod 600 "$ROOT/targets/$LABEL/loot/auth/config.env"
 printf 'label=%s\nhost=example.test\npayload_version=1\n' "$LABEL" > "$ROOT/private/sessions/metadata/$LABEL.meta"
 printf '{"version":1,"label":"%s","host":"example.test","cookie":"Cookie: sessionid=fake-cookie-value; theme=dark"}\n' "$LABEL" > "$TMP/session.json"
 export FAKE_SESSION_JSON="$TMP/session.json"
@@ -85,6 +118,16 @@ export EXPECT_COOKIE=1
 PATH="$FAKEBIN:$PATH" HOME="$FAKEHOME" HUNT_SCOPE_FILE="$TMP/scope.txt" \
   HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" --auth >"$TMP/auth.out" 2>&1 || { cat "$TMP/auth.out"; echo "FAIL: authenticated Nikto invocation failed"; exit 1; }
 [ -f "$NIKTO_MARKER" ] || { cat "$TMP/auth.out"; echo "FAIL: authenticated fake Nikto was not called"; exit 1; }
+grep -q 'Authentication: verified' "$TMP/auth.out" || { cat "$TMP/auth.out"; echo "FAIL: authentication preflight was not confirmed"; exit 1; }
+
+# A missing login marker must stop before Nikto is launched.
+rm -f "$NIKTO_MARKER"
+if PATH="$FAKEBIN:$PATH" HOME="$FAKEHOME" HUNT_SCOPE_FILE="$TMP/scope.txt" \
+  PREFLIGHT_BODY="Login" HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" --auth >"$TMP/expired.out" 2>&1; then
+  echo "FAIL: expired/unauthenticated session was accepted"; exit 1
+fi
+[ ! -f "$NIKTO_MARKER" ] || { echo "FAIL: Nikto ran after authentication preflight failed"; exit 1; }
+
 while IFS= read -r config_path; do
   [ ! -e "$config_path" ] || { echo "FAIL: temporary Nikto config was not removed"; exit 1; }
 done < "$NIKTO_CONFIG_PATHS"
