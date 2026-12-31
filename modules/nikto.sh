@@ -81,10 +81,88 @@ config = config_path.read_text(encoding="utf-8")
 config += "\nSTATIC-COOKIE=" + ";".join(parts) + "\n"
 config_path.write_text(config, encoding="utf-8")
 PYEOF
+  AUTH_CONFIG="$ROOT/targets/$T/loot/auth/config.env"
+  [ -f "$AUTH_CONFIG" ] && [ ! -L "$AUTH_CONFIG" ] || hunt_fatal "Authenticated Nikto requires saved login verification settings; configure them with modules/auth.sh $T login."
+  python3 - "$AUTH_CONFIG" "$AUTH_TMP/test-url" "$AUTH_TMP/success-marker" <<'PYEOF'
+import base64, pathlib, sys
+config, url_path, marker_path = map(pathlib.Path, sys.argv[1:])
+lines = config.read_text(encoding="utf-8").splitlines()
+if not lines or lines[0] != "# HUNT_AUTH_CONFIG_V2":
+    raise SystemExit("Saved authentication settings are missing or unsupported.")
+values = {}
+for line in lines[1:]:
+    key, sep, encoded = line.partition("=")
+    if sep and key in {"TEST_URL", "SUCCESS_STRING"}:
+        try:
+            values[key] = base64.b64decode(encoded, validate=True).decode("utf-8")
+        except Exception:
+            raise SystemExit("Saved authentication verification settings are invalid.")
+url, marker = values.get("TEST_URL", ""), values.get("SUCCESS_STRING", "")
+if not url or not marker or any(ord(c) < 0x20 or ord(c) == 0x7f for c in url + marker):
+    raise SystemExit("Authenticated Nikto requires saved TEST_URL and SUCCESS_STRING settings. Configure them with modules/auth.sh.")
+url_path.write_text(url, encoding="utf-8")
+marker_path.write_text(marker, encoding="utf-8")
+PYEOF
+  chmod 600 "$AUTH_TMP/test-url" "$AUTH_TMP/success-marker"
+  TEST_URL="$(cat "$AUTH_TMP/test-url")"
+  SUCCESS_STRING="$(cat "$AUTH_TMP/success-marker")"
+  TEST_HOST="$(hunt_url_auth_host "$TEST_URL")" || hunt_fatal "Saved authentication verification URL must be HTTPS on the standard port."
+  [ "$TEST_HOST" = "$NORMALIZED" ] || hunt_fatal "Saved authentication verification URL is not on the exact Nikto target host."
+  hunt_scope_require "$TEST_HOST"
 fi
 
 hunt_active_gate "Nikto web checks against https://$NORMALIZED (single host, bounded 5-minute run)" || exit 1
 hunt_stop_check
+
+if [ "$AUTHFLAG" -eq 1 ]; then
+  echo "Verifying saved authentication before Nikto..."
+  CURRENT_URL="$TEST_URL"
+  AUTH_OK=0
+  for attempt in 1 2 3 4 5 6; do
+    hunt_stop_check
+    HTTP_CODE="$(curl -sS --connect-timeout 10 --max-time 20 \
+      -D "$AUTH_TMP/response.headers" -o "$AUTH_TMP/response.body" \
+      -w '%{http_code}' -H "@$AUTH_TMP/cookie.header" "$CURRENT_URL")" \
+      || hunt_fatal "Authentication preflight could not complete its HTTPS request."
+    case "$HTTP_CODE" in
+      2??)
+        if grep -Fq -- "$SUCCESS_STRING" "$AUTH_TMP/response.body"; then
+          AUTH_OK=1
+          break
+        fi
+        hunt_fatal "Authentication preflight reached the verification page, but its success marker was absent. Refresh the saved login session."
+        ;;
+      3??)
+        CURRENT_URL="$(python3 - "$CURRENT_URL" "$AUTH_TMP/response.headers" "$NORMALIZED" <<'PYEOF'
+import pathlib, sys
+from urllib.parse import urljoin, urlsplit
+current, headers_path, expected_host = sys.argv[1:]
+location = ""
+for line in pathlib.Path(headers_path).read_text(encoding="iso-8859-1").splitlines():
+    if line.lower().startswith("location:"):
+        location = line.split(":", 1)[1].strip()
+if not location:
+    raise SystemExit("Redirect response did not include a Location header.")
+next_url = urljoin(current, location)
+parsed = urlsplit(next_url)
+try:
+    port = parsed.port
+except ValueError:
+    raise SystemExit("Redirect URL has an invalid port.")
+if parsed.scheme.lower() != "https" or parsed.hostname is None or parsed.hostname.lower().rstrip(".") != expected_host or port not in (None, 443) or parsed.username or parsed.password or parsed.fragment:
+    raise SystemExit("Authentication redirect left the exact HTTPS target host; refusing to forward cookies.")
+print(next_url)
+PYEOF
+)" || hunt_fatal "Authentication verification redirected outside the exact HTTPS target host or returned an unsafe redirect."
+        ;;
+      *)
+        hunt_fatal "Authentication preflight returned HTTP $HTTP_CODE; refusing to run an unauthenticated Nikto scan."
+        ;;
+    esac
+  done
+  [ "$AUTH_OK" -eq 1 ] || hunt_fatal "Authentication preflight exceeded five same-host redirects."
+  echo "Authentication: verified (success marker found on $CURRENT_URL)"
+fi
 
 echo "Nikto target: https://$NORMALIZED:443"
 echo "Request pacing: 1 second; maximum runtime: 300 seconds"
