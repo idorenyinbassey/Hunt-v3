@@ -27,6 +27,9 @@ for ((i=0; i<${#args[@]}; i++)); do
   esac
 done
 [ -n "$config" ] && [ -f "$config" ] || exit 81
+for arg in "${args[@]}"; do
+  case "$arg" in *fake-cookie-value*|*theme=dark*) exit 86 ;; esac
+done
 printf "%s\\n" "$config" >> "$NIKTO_CONFIG_PATHS"
 grep -q '^UPDATES=no$' "$config" || exit 82
 for required in -host -port -ssl -nointeractive -nocheck -maxtime -Pause -timeout -Tuning; do
@@ -65,7 +68,6 @@ export FAKE_SESSION_JSON="$TMP/session.json"
 PATH="$FAKEBIN:$PATH" HOME="$FAKEHOME" HUNT_SCOPE_FILE="$TMP/scope.txt" \
   HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" >"$TMP/noauth.out" 2>&1
 [ -f "$NIKTO_MARKER" ] || { cat "$TMP/noauth.out"; echo "FAIL: fake Nikto was not called"; exit 1; }
-grep -q 'STATIC-COOKIE' "$NIKTO_AUDIT" 2>/dev/null && { echo "FAIL: unexpected auth config"; exit 1; } || true
 [ "$(find "$ROOT/runs/$LABEL" -path '*/nikto/.status' -type f -exec cat {} \; | tail -n1)" = "SUCCESS" ] || {
   echo "FAIL: unauthenticated Nikto stage not successful"; exit 1;
 }
