@@ -72,6 +72,13 @@ PATH="$FAKEBIN:$PATH" HOME="$FAKEHOME" HUNT_SCOPE_FILE="$TMP/scope.txt" \
   echo "FAIL: unauthenticated Nikto stage not successful"; exit 1;
 }
 
+PYTHONPATH="$ROOT/ai" python3 - "$LABEL" <<'PYEOF'
+import sys
+from findings import collect
+found = collect(sys.argv[1], "example.test")
+assert any(item["tool"] == "nikto" and item["severity"] == "candidate" for item in found.values())
+PYEOF
+
 # Authenticated mode: decrypted cookie must be confined to private config and never argv.
 rm -f "$NIKTO_MARKER"
 export EXPECT_COOKIE=1
