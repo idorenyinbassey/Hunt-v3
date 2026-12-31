@@ -42,7 +42,7 @@ trap 'rm -rf "$AUTH_TMP"' EXIT
 CONFIG="$AUTH_TMP/nikto.conf"
 cp "$NIKTO_CONFIG_DEFAULT" "$CONFIG"
 chmod 600 "$CONFIG"
-printf '\nUPDATES=no\nPROMPTS=no\n' >> "$CONFIG"
+printf '\nUPDATES=no\nPROMPTS=no\nSSLKEEPALIVE=0\n' >> "$CONFIG"
 
 if [ "$AUTHFLAG" = "1" ]; then
   SESSION_META="$ROOT/private/sessions/metadata/$T.meta"
