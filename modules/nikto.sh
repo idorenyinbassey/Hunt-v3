@@ -42,6 +42,7 @@ trap 'rm -rf "$AUTH_TMP"' EXIT
 CONFIG="$AUTH_TMP/nikto.conf"
 cp "$NIKTO_CONFIG_DEFAULT" "$CONFIG"
 chmod 600 "$CONFIG"
+printf '\nUPDATES=no\nPROMPTS=no\n' >> "$CONFIG"
 
 if [ "$AUTHFLAG" = "1" ]; then
   SESSION_META="$ROOT/private/sessions/metadata/$T.meta"
@@ -77,7 +78,7 @@ for name, morsel in jar.items():
         raise SystemExit("Stored cookie contains characters unsafe for Nikto config.")
     parts.append(f'"{name}={value}"')
 config = config_path.read_text(encoding="utf-8")
-config += "\nUPDATES=no\nPROMPTS=no\nSTATIC-COOKIE=" + ";".join(parts) + "\n"
+config += "\nSTATIC-COOKIE=" + ";".join(parts) + "\n"
 config_path.write_text(config, encoding="utf-8")
 PYEOF
 fi
