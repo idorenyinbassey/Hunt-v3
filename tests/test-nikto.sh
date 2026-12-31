@@ -66,7 +66,7 @@ export FAKE_SESSION_JSON="$TMP/session.json"
 
 # Unauthenticated mode: one host, bounded safe tuning, no interactive prompts.
 PATH="$FAKEBIN:$PATH" HOME="$FAKEHOME" HUNT_SCOPE_FILE="$TMP/scope.txt" \
-  HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" >"$TMP/noauth.out" 2>&1
+  HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" >"$TMP/noauth.out" 2>&1 || { cat "$TMP/noauth.out"; echo "FAIL: unauthenticated Nikto invocation failed"; exit 1; }
 [ -f "$NIKTO_MARKER" ] || { cat "$TMP/noauth.out"; echo "FAIL: fake Nikto was not called"; exit 1; }
 [ "$(find "$ROOT/runs/$LABEL" -path '*/nikto/.status' -type f -exec cat {} \; | tail -n1)" = "SUCCESS" ] || {
   echo "FAIL: unauthenticated Nikto stage not successful"; exit 1;
@@ -83,7 +83,7 @@ PYEOF
 rm -f "$NIKTO_MARKER"
 export EXPECT_COOKIE=1
 PATH="$FAKEBIN:$PATH" HOME="$FAKEHOME" HUNT_SCOPE_FILE="$TMP/scope.txt" \
-  HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" --auth >"$TMP/auth.out" 2>&1
+  HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" --auth >"$TMP/auth.out" 2>&1 || { cat "$TMP/auth.out"; echo "FAIL: authenticated Nikto invocation failed"; exit 1; }
 [ -f "$NIKTO_MARKER" ] || { cat "$TMP/auth.out"; echo "FAIL: authenticated fake Nikto was not called"; exit 1; }
 while IFS= read -r config_path; do
   [ ! -e "$config_path" ] || { echo "FAIL: temporary Nikto config was not removed"; exit 1; }
