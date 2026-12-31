@@ -184,9 +184,9 @@ else
 fi
 
 {
-  printf '%s\\n' '=== Nikto stdout ==='
+  printf '%s\n' '=== Nikto stdout ==='
   cat "$NIKTO_STDOUT"
-  printf '%s\\n' '=== Nikto stderr ==='
+  printf '%s\n' '=== Nikto stderr ==='
   cat "$NIKTO_STDERR"
 } > "$DIAG"
 chmod 600 "$DIAG"
