@@ -37,6 +37,7 @@ run_test test-runner.sh
 run_test test-report.sh
 run_test test-recon-failure-handling.sh
 run_test test-scan-ffuf.sh
+run_test test-nikto.sh
 run_test test-nuclei-picker.sh
 run_test test-setup-fixes.sh
 run_test test-platform-detect.sh
