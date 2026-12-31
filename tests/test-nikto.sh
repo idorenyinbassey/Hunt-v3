@@ -14,7 +14,7 @@ NIKTODTD=templates/nikto.dtd
 DEFAULTHTTPVER=1.1
 UPDATES=yes
 CONF
-export NIKTO_AUDIT="$TMP/nikto.audit" NIKTO_MARKER="$TMP/nikto.called"
+export NIKTO_AUDIT="$TMP/nikto.audit" NIKTO_MARKER="$TMP/nikto.called" NIKTO_CONFIG_PATHS="$TMP/config-paths"
 cat > "$FAKEBIN/nikto" <<'NIKTO'
 #!/usr/bin/env bash
 config=""
@@ -27,6 +27,7 @@ for ((i=0; i<${#args[@]}; i++)); do
   esac
 done
 [ -n "$config" ] && [ -f "$config" ] || exit 81
+printf "%s\\n" "$config" >> "$NIKTO_CONFIG_PATHS"
 grep -q '^UPDATES=no$' "$config" || exit 82
 for required in -host -port -ssl -nointeractive -nocheck -maxtime -Pause -timeout -Tuning; do
   found=0
@@ -35,6 +36,8 @@ for required in -host -port -ssl -nointeractive -nocheck -maxtime -Pause -timeou
 done
 if [ "${EXPECT_COOKIE:-0}" = "1" ]; then
   grep -q 'STATIC-COOKIE="sessionid=fake-cookie-value";"theme=dark"' "$config" || exit 84
+else
+  ! grep -q '^STATIC-COOKIE=' "$config" || exit 85
 fi
 printf 'called\n' > "$NIKTO_MARKER"
 printf '+ /: X-Frame-Options header is missing\n+ Server: example\n' > "$output"
@@ -73,7 +76,9 @@ export EXPECT_COOKIE=1
 PATH="$FAKEBIN:$PATH" HOME="$FAKEHOME" HUNT_SCOPE_FILE="$TMP/scope.txt" \
   HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" --auth >"$TMP/auth.out" 2>&1
 [ -f "$NIKTO_MARKER" ] || { cat "$TMP/auth.out"; echo "FAIL: authenticated fake Nikto was not called"; exit 1; }
-[ ! -d "$ROOT/private/ai/nikto."* ] 2>/dev/null || { echo "FAIL: temporary Nikto config directory was not removed"; exit 1; }
+while IFS= read -r config_path; do
+  [ ! -e "$config_path" ] || { echo "FAIL: temporary Nikto config was not removed"; exit 1; }
+done < "$NIKTO_CONFIG_PATHS"
 
 # Exact host binding is mandatory.
 printf 'host=other.example.test\n' > "$ROOT/private/sessions/metadata/$LABEL.meta"
