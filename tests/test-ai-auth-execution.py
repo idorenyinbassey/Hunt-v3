@@ -114,11 +114,11 @@ class AuthExecutionTests(unittest.TestCase):
         self.assertEqual(
             set(tools.MODULES),
             {"fingerprint", "wafw00f", "tls", "corsy", "naabu", "amass",
-             "recon", "scan", "wpscan", "xsstrike", "dalfox", "sstimap"},
+             "recon", "scan", "wpscan", "xsstrike", "dalfox", "sstimap", "nikto"},
         )
         self.assertEqual(
             tools.AUTH_CAPABLE,
-            frozenset({"recon", "scan", "wpscan", "xsstrike", "dalfox", "sstimap"}),
+            frozenset({"recon", "scan", "wpscan", "xsstrike", "dalfox", "sstimap", "nikto"}),
         )
 
 
