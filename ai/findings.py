@@ -193,4 +193,23 @@ def collect(label, host):
         for line in lines(path)[:200]:
             add("recon", "candidate", line.strip(), f"URL pattern match only ({path.stem[3:]}), not tested")
 
+    # Nikto observations are candidates, not verified vulnerabilities. The
+    # scanner's descriptive output is retained as low-confidence evidence only.
+    for path in files(f"{runs}/nikto/output/nikto.txt"):
+        count = 0
+        for line in lines(path):
+            line = line.strip()
+            if not line.startswith("+") or count >= 100:
+                continue
+            match = re.match(r"^\+\s+(/[^\s:]*)(?::\s*(.*))?$", line)
+            if match:
+                location = f"https://{host}{match.group(1) or '/'}"
+                detail = match.group(2) or line.lstrip("+ ").strip()
+            else:
+                location = f"https://{host}/"
+                detail = line.lstrip("+ ").strip()
+            if detail:
+                add("nikto", "candidate", location, "Nikto observation (verify manually): " + detail)
+                count += 1
+
     return dict(sorted(out.items(), key=lambda kv: SEVERITY[kv[1]["severity"]]))

@@ -98,6 +98,42 @@ json.dump({"version": 1, "label": label, "host": host, "cookie": cookie},
   hunt_info "Encrypted session saved for '$label' with its host binding inside the ciphertext."
 }
 
+
+# session_set_from_jar <label> <host>
+# Encrypt the complete Netscape cookie jar so scanners can enforce scope/expiry.
+session_set_from_jar() {
+  local label="$1" host="$2" tmp meta_tmp
+  _hunt_session_validate_label "$label"
+  host="$(_hunt_session_normalize_host "$host")" || hunt_fatal "Invalid session host binding."
+  _hunt_session_paths "$label"
+  [ ! -L "$SESSION_DATA" ] && [ ! -L "$SESSION_META" ] || hunt_fatal "Refusing symlinked session files."
+  hunt_require_cmd age
+  mkdir -p "$(dirname -- "$SESSION_DATA")" "$(dirname -- "$SESSION_META")"
+  chmod 700 "$HUNT_ROOT/private" "$HUNT_ROOT/private/sessions" "$HUNT_ROOT/private/sessions/data" "$HUNT_ROOT/private/sessions/metadata"
+  umask 077
+  tmp="$(mktemp "${SESSION_DATA}.tmp.XXXXXX")"
+  meta_tmp="$(mktemp "${SESSION_META}.tmp.XXXXXX")"
+  chmod 600 "$tmp" "$meta_tmp"
+  set -o pipefail
+  if ! python3 "$HUNT_ROOT/core/session_cookie_payload.py" "$label" "$host" | age -p -o "$tmp"; then
+    rm -f "$tmp" "$meta_tmp"
+    hunt_fatal "Could not encrypt the scoped cookie-jar session."
+  fi
+  chmod 600 "$tmp"
+  mv -f -- "$tmp" "$SESSION_DATA" || { rm -f "$tmp" "$meta_tmp"; hunt_fatal "Could not atomically replace the encrypted session."; }
+  {
+    printf 'label=%s\n' "$label"
+    printf 'host=%s\n' "$host"
+    printf 'payload_version=2\n'
+    printf 'updated_at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  } > "$meta_tmp"
+  chmod 600 "$meta_tmp"
+  mv -f -- "$meta_tmp" "$SESSION_META" || { rm -f "$meta_tmp"; hunt_fatal "Encrypted session saved, but metadata update failed. Re-run login to reconcile it."; }
+  chmod 600 "$SESSION_DATA" "$SESSION_META"
+  hunt_log "scoped session stored: $label"
+  hunt_info "Encrypted session saved with cookie scope and expiry metadata."
+}
+
 _hunt_session_normalize_host() {
   python3 - "$1" <<'PYEOF'
 import ipaddress, re, sys
@@ -149,7 +185,7 @@ except json.JSONDecodeError:
         raise SystemExit("Legacy session has no encrypted host binding; log in again.")
     sys.stdout.write(raw)
     raise SystemExit(0)
-if not isinstance(payload, dict) or payload.get("version") != 1:
+if not isinstance(payload, dict) or payload.get("version") not in (1, 2):
     if expected_host:
         raise SystemExit("Legacy session has no encrypted host binding; log in again.")
     sys.stdout.write(raw)
@@ -161,7 +197,29 @@ if not isinstance(host, str):
     raise SystemExit("Encrypted session host binding is invalid.")
 if expected_host and host != expected_host:
     raise SystemExit("Encrypted session host binding does not match the requested target.")
-cookie = payload.get("cookie")
+if payload.get("version") == 1 and expected_host:
+    raise SystemExit("Legacy session lacks cookie-scope metadata; log in again before authenticated testing.")
+if payload.get("version") == 2:
+    import time
+    items = payload.get("cookies")
+    if not isinstance(items, list):
+        raise SystemExit("Encrypted cookie metadata is invalid.")
+    valid = [c for c in items if isinstance(c, dict) and
+             (not c.get("expires") or int(c["expires"]) > int(time.time()))]
+    if not valid:
+        raise SystemExit("All saved session cookies have expired; log in again.")
+    if expected_host:
+        for item in valid:
+            domain = str(item.get("domain", "")).lstrip(".").lower()
+            path = item.get("path")
+            subdomains = item.get("include_subdomains") is True
+            if path != "/":
+                raise SystemExit("Saved session contains a Path-restricted cookie; current HUNT modules cannot preserve its Path scope.")
+            if expected_host != domain and not (subdomains and expected_host.endswith("." + domain)):
+                raise SystemExit("Saved cookie domain does not match the exact requested host.")
+    cookie = "Cookie: " + "; ".join(str(c["name"]) + "=" + str(c["value"]) for c in valid)
+else:
+    cookie = payload.get("cookie")
 if not isinstance(cookie, str) or not cookie:
     raise SystemExit("Encrypted session cookie payload is empty or invalid.")
 sys.stdout.write(cookie)
@@ -171,6 +229,44 @@ sys.stdout.write(cookie)
   fi
 }
 
+
+
+# session_get_nikto <label> <expected-host>
+# Return host-bound cookie attributes for the strict Nikto policy gate.
+session_get_nikto() {
+  local label="$1" expected_host="$2"
+  _hunt_session_validate_label "$label"
+  _hunt_session_paths "$label"
+  [ -f "$SESSION_DATA" ] && [ ! -L "$SESSION_DATA" ] && [ -s "$SESSION_DATA" ] || hunt_fatal "No safe stored session for '$label'"
+  expected_host="$(_hunt_session_normalize_host "$expected_host")" || hunt_fatal "Invalid expected session host."
+  hunt_require_cmd age
+  set -o pipefail
+  if ! age -d "$SESSION_DATA" | python3 -c '
+import json, sys, time
+label, host = sys.argv[1:3]
+try:
+    payload = json.load(sys.stdin)
+except Exception:
+    raise SystemExit("Legacy session has no cookie-scope metadata; log in again.")
+if not isinstance(payload, dict) or payload.get("version") != 2:
+    raise SystemExit("Saved session predates cookie-scope protection; log in again.")
+if payload.get("label") != label or payload.get("host") != host:
+    raise SystemExit("Encrypted session label/host binding does not match.")
+cookies = payload.get("cookies")
+if not isinstance(cookies, list) or not cookies:
+    raise SystemExit("Encrypted cookie metadata is empty or invalid.")
+now = int(time.time())
+valid = [c for c in cookies if isinstance(c, dict) and
+         (not c.get("expires") or int(c["expires"]) > now)]
+if not valid:
+    raise SystemExit("All saved session cookies have expired; log in again.")
+json.dump({"version": 2, "label": label, "host": host, "cookies": valid},
+          sys.stdout, separators=(",", ":"))
+' "$label" "$expected_host"; then
+    hunt_err "Saved session cannot be used safely by Nikto; refresh the login session."
+    return 1
+  fi
+}
 
 # session_list -- labels only, never secrets.
 session_list() {
@@ -221,10 +317,12 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
   case "$cmd" in
     set)        session_set "$label" "${3:-}" ;;
     set-stdin)  session_set_from_stdin "$label" "${3:-}" ;;  # internal use by modules/auth.sh
+    set-jar)    session_set_from_jar "$label" "${3:-}" ;;  # internal use by modules/auth.sh
     list)   session_list ;;
     show)   session_show "$label" ;;
     get)    session_get "$label" "${3:-}" ;;
+    get-nikto) session_get_nikto "$label" "${3:-}" ;;
     delete) session_delete "$label" ;;
-    *) echo "Usage: session.sh <set|set-stdin|list|show|get|delete> [label] [host for set/set-stdin/get]"; exit 1 ;;
+    *) echo "Usage: session.sh <set|set-stdin|set-jar|list|show|get|get-nikto|delete> [label] [host]"; exit 1 ;;
   esac
 fi

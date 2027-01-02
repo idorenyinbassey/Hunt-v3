@@ -276,16 +276,8 @@ if [ -n "$TEST_URL" ] && [ -n "$SUCCESS_STRING" ]; then
     || hunt_warn "Login NOT verified -- check field names, CSRF handling, or cookie jar."
 fi
 
-COOKIE_STR=$(awk -F'\t' 'NF==7 {printf "%s=%s; ", $6, $7}' "$JAR" | sed 's/; $//')
-if [ -z "$COOKIE_STR" ]; then
-  hunt_fatal "No cookies were set -- login likely failed. Nothing stored."
-fi
-COOKIE_LINE="Cookie: $COOKIE_STR"
-unset COOKIE_STR
-
 hunt_info "Encrypting session for storage (you'll be asked for an encryption passphrase)"
-printf '%s\n' "$COOKIE_LINE" | bash "$ROOT/core/session.sh" set-stdin "$T" "$LOGIN_HOST"
-unset COOKIE_LINE
+bash "$ROOT/core/session.sh" set-jar "$T" "$LOGIN_HOST" < "$JAR"
 # trap above wipes the plaintext jar/html files on exit.
 
 hunt_info "Session saved (encrypted)."

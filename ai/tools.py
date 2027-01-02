@@ -26,10 +26,11 @@ MODULES = {
     "xsstrike": ("active", "urls_gf_xss", "XSS testing of candidate URLs"),
     "dalfox": ("active", "urls_gf_xss", "XSS testing of candidate URLs"),
     "sstimap": ("active", "urls_urls", "template injection testing"),
+    "nikto": ("active", "host_label", "bounded Nikto checks on one HTTPS host (port 443)"),
 }
 # Auth is an operator-only execution choice. It is deliberately kept out of
 # MODULES so the model-facing names, descriptions and parameters do not change.
-AUTH_CAPABLE = frozenset({"recon", "scan", "wpscan", "xsstrike", "dalfox", "sstimap"})
+AUTH_CAPABLE = frozenset({"recon", "scan", "wpscan", "xsstrike", "dalfox", "sstimap", "nikto"})
 # sqlmap, commix, brute and crack are deliberately absent: run them by hand.
 
 

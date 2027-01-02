@@ -193,13 +193,16 @@ check $([ "$SECOND_CODE" -ne 0 ] && grep -q "Another recon run is active" "$OUT_
 mkdir -p "$ROOT/private/sessions/data" "$ROOT/private/sessions/metadata"
 printf 'encrypted-placeholder' > "$ROOT/private/sessions/data/$LABEL.age"
 chmod 600 "$ROOT/private/sessions/data/$LABEL.age"
-printf 'label=%s\nhost=fakecorp.test\npayload_version=1\n' "$LABEL" > "$ROOT/private/sessions/metadata/$LABEL.meta"
+printf 'label=%s\nhost=fakecorp.test\npayload_version=2\n' "$LABEL" > "$ROOT/private/sessions/metadata/$LABEL.meta"
 chmod 600 "$ROOT/private/sessions/metadata/$LABEL.meta"
 python3 - "$FAKE_AGE_PAYLOAD" "$LABEL" <<'PYEOF'
 import json, sys
 with open(sys.argv[1], "w", encoding="utf-8") as stream:
-    json.dump({"version": 1, "label": sys.argv[2], "host": "fakecorp.test",
-               "cookie": "Cookie: sessionid=fake-test"}, stream)
+    json.dump({"version": 2, "label": sys.argv[2], "host": "fakecorp.test",
+               "cookie": "Cookie: sessionid=fake-test",
+               "cookies": [{"name": "sessionid", "value": "fake-test",
+                            "domain": "fakecorp.test", "include_subdomains": False,
+                            "path": "/", "secure": True, "expires": 0}]}, stream)
 PYEOF
 CODE=0
 PATH="$FAKEBIN:$PATH" bash "$ROOT/modules/recon.sh" fakecorp.test "$LABEL" --auth >"$OUT_NORMAL" 2>&1 || CODE=$?

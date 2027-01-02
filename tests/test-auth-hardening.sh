@@ -26,7 +26,7 @@ export FAKE_CURL_AUDIT="$TEST_TMP/curl-audit"
 export FAKE_EXPECT_USER="hunt-test-user"
 export FAKE_EXPECT_PASSWORD="hunt-test-password"
 export FAKE_EXPECT_CSRF="csrf-test-value"
-export FAKE_EXPECT_COOKIE="Cookie: sessionid=fake-cookie-value"
+export FAKE_EXPECT_COOKIE="Cookie: sessionid=fake-cookie-value; theme=dark"
 export FAKE_AGE_STORE="$TEST_TMP/age-plaintext"
 printf 'example.test\n' > "$HUNT_SCOPE_FILE"
 
@@ -111,7 +111,7 @@ if [ -n "$out" ]; then
   esac
 fi
 if [ -n "$jar" ] && [ ! -f "$jar" ]; then
-  printf 'example.test\tFALSE\t/\tFALSE\t0\tsessionid\tfake-cookie-value\n' > "$jar"
+  printf 'example.test\tFALSE\t/\tTRUE\t0\tsessionid\tfake-cookie-value\nexample.test\tFALSE\t/\tFALSE\t0\ttheme\tdark\nexample.test\tFALSE\t/\tFALSE\t1\tstale\told\n' > "$jar"
 fi
 [ "$want_code" -eq 1 ] && printf '200'
 exit 0
@@ -154,7 +154,7 @@ META="$ROOT/private/sessions/metadata/$LABEL.meta"
 [ -f "$SESSION" ] || { echo "FAIL: encrypted session file was not created"; exit 1; }
 [ -f "$META" ] || { echo "FAIL: session metadata was not created"; exit 1; }
 grep -qx "host=example.test" "$META" || { echo "FAIL: session metadata is not bound to the login host"; exit 1; }
-grep -qx "payload_version=1" "$META" || { echo "FAIL: session metadata lacks encrypted payload version"; exit 1; }
+grep -qx "payload_version=2" "$META" || { echo "FAIL: session metadata lacks encrypted payload version"; exit 1; }
 [ "$(stat -c '%a' "$CONFIG")" = "600" ] || { echo "FAIL: auth config permissions are not 600"; exit 1; }
 [ "$(stat -c '%a' "$SESSION")" = "600" ] || { echo "FAIL: session permissions are not 600"; exit 1; }
 
@@ -178,12 +178,56 @@ grep -q 'Session looks valid' "$TEST_TMP/auth-test-output" || {
 python3 - "$FAKE_AGE_STORE" "$LABEL" "$FAKE_EXPECT_COOKIE" <<'PYEOF'
 import json, sys
 payload = json.load(open(sys.argv[1], encoding="utf-8"))
-assert payload["version"] == 1
+assert payload["version"] == 2
 assert payload["label"] == sys.argv[2]
 assert payload["host"] == "example.test"
 assert payload["cookie"] == sys.argv[3]
-print("PASS: encrypted session plaintext contains immutable label and host binding")
+assert len(payload["cookies"]) == 2
+assert payload["cookies"][0]["name"] == "sessionid"
+assert payload["cookies"][0]["path"] == "/"
+assert payload["cookies"][1]["name"] == "theme"
+assert payload["cookies"][1]["value"] == "dark"
+assert all(cookie["name"] != "stale" for cookie in payload["cookies"])
+print("PASS: encrypted session plaintext contains immutable label, host binding and cookie attributes")
 PYEOF
+
+PATH="$FAKEBIN:$PATH" bash "$ROOT/core/session.sh" get-nikto "$LABEL" example.test > "$TEST_TMP/nikto-session.json"
+python3 - "$TEST_TMP/nikto-session.json" <<'PYEOF'
+import json, sys
+payload = json.load(open(sys.argv[1], encoding="utf-8"))
+assert payload["version"] == 2
+assert payload["host"] == "example.test"
+assert payload["cookies"][0]["path"] == "/"
+assert payload["cookies"][0]["domain"] == "example.test"
+print("PASS: Nikto receives the authenticated cookie scope metadata")
+PYEOF
+
+python3 - "$FAKE_AGE_STORE" <<'PYEOF'
+import json, sys
+path = sys.argv[1]
+payload = json.load(open(path, encoding="utf-8"))
+payload["cookies"][0]["path"] = "/dashboard"
+json.dump(payload, open(path, "w", encoding="utf-8"))
+PYEOF
+if PATH="$FAKEBIN:$PATH" bash "$ROOT/core/session.sh" get "$LABEL" example.test >"$TEST_TMP/restricted-cookie.out" 2>&1; then
+  echo "FAIL: generic authenticated session retrieval ignored a restricted cookie Path"
+  exit 1
+fi
+grep -q 'cannot preserve its Path scope' "$TEST_TMP/restricted-cookie.out" || {
+  echo "FAIL: restricted cookie Path was rejected without a clear explanation"
+  exit 1
+}
+
+printf '{"version":1,"label":"%s","host":"example.test","cookie":"Cookie: old=legacy"}' "$LABEL" > "$FAKE_AGE_STORE"
+if PATH="$FAKEBIN:$PATH" bash "$ROOT/core/session.sh" get "$LABEL" example.test >"$TEST_TMP/legacy-cookie.out" 2>&1; then
+  echo "FAIL: legacy cookie session without scope metadata was accepted for authenticated use"
+  exit 1
+fi
+grep -q 'Legacy session lacks cookie-scope metadata' "$TEST_TMP/legacy-cookie.out" || {
+  echo "FAIL: legacy session rejection did not explain that re-login is required"
+  exit 1
+}
+
 
 [ "$(grep -c '^argv_clean=1$' "$FAKE_CURL_AUDIT")" -eq 4 ] || { echo "FAIL: a curl invocation exposed a credential or cookie in argv"; exit 1; }
 
