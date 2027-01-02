@@ -7,6 +7,7 @@ therefore permits only unexpired cookies scoped to Path=/ and the exact target
 host (or a valid parent-domain cookie that matches that host).
 """
 import json
+import os
 import re
 import sys
 import time
@@ -67,12 +68,19 @@ def build_static_cookie(payload, expected_host, now=None):
 
 
 def main():
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: nikto_cookie_policy.py SESSION_JSON EXPECTED_HOST")
+    if len(sys.argv) not in (3, 4):
+        raise SystemExit("usage: nikto_cookie_policy.py SESSION_JSON EXPECTED_HOST [COOKIE_HEADER_FILE]")
     try:
         with open(sys.argv[1], encoding="utf-8") as stream:
             payload = json.load(stream)
-        print(build_static_cookie(payload, sys.argv[2]))
+        result = build_static_cookie(payload, sys.argv[2])
+        if len(sys.argv) == 4:
+            valid = [c for c in payload["cookies"] if not c.get("expires") or c["expires"] > int(time.time())]
+            header = "Cookie: " + "; ".join(c["name"] + "=" + c["value"] for c in valid) + "\\n"
+            with open(sys.argv[3], "w", encoding="utf-8") as stream:
+                stream.write(header)
+            os.chmod(sys.argv[3], 0o600)
+        print(result)
     except (OSError, json.JSONDecodeError, CookiePolicyError) as exc:
         print(f"Nikto authenticated cookie policy: {exc}", file=sys.stderr)
         raise SystemExit(1)
