@@ -26,7 +26,7 @@ export FAKE_CURL_AUDIT="$TEST_TMP/curl-audit"
 export FAKE_EXPECT_USER="hunt-test-user"
 export FAKE_EXPECT_PASSWORD="hunt-test-password"
 export FAKE_EXPECT_CSRF="csrf-test-value"
-export FAKE_EXPECT_COOKIE="Cookie: sessionid=fake-cookie-value"
+export FAKE_EXPECT_COOKIE="Cookie: sessionid=fake-cookie-value; theme=dark"
 export FAKE_AGE_STORE="$TEST_TMP/age-plaintext"
 printf 'example.test\n' > "$HUNT_SCOPE_FILE"
 
@@ -111,7 +111,7 @@ if [ -n "$out" ]; then
   esac
 fi
 if [ -n "$jar" ] && [ ! -f "$jar" ]; then
-  printf 'example.test\tFALSE\t/\tFALSE\t0\tsessionid\tfake-cookie-value\n' > "$jar"
+  printf 'example.test\tFALSE\t/\tTRUE\t0\tsessionid\tfake-cookie-value\nexample.test\tFALSE\t/\tFALSE\t0\ttheme\tdark\n' > "$jar"
 fi
 [ "$want_code" -eq 1 ] && printf '200'
 exit 0
@@ -182,9 +182,11 @@ assert payload["version"] == 2
 assert payload["label"] == sys.argv[2]
 assert payload["host"] == "example.test"
 assert payload["cookie"] == sys.argv[3]
-assert len(payload["cookies"]) == 1
+assert len(payload["cookies"]) == 2
 assert payload["cookies"][0]["name"] == "sessionid"
 assert payload["cookies"][0]["path"] == "/"
+assert payload["cookies"][1]["name"] == "theme"
+assert payload["cookies"][1]["value"] == "dark"
 print("PASS: encrypted session plaintext contains immutable label, host binding and cookie attributes")
 PYEOF
 
