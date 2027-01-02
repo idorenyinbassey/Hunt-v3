@@ -18,7 +18,7 @@ METAFILE="$TEST_ROOT/private/sessions/metadata/$LABEL.meta"
 
 SECRET_VALUE="s3cr3t-cookie-value-does-not-leak"
 COOKIE_JAR="$TEST_ROOT/cookies.txt"
-printf 'example.test\\tFALSE\\t/\\tTRUE\\t0\\tsessionid\\t%s\\n' "$SECRET_VALUE" > "$COOKIE_JAR"
+printf 'example.test\tFALSE\t/\tTRUE\t0\tsessionid\t%s\n' "$SECRET_VALUE" > "$COOKIE_JAR"
 chmod 600 "$COOKIE_JAR"
 PASSPHRASE="correct-horse-battery-staple"
 
@@ -34,8 +34,7 @@ export HUNT_TEST_SECRET="$SECRET_VALUE" HUNT_TEST_PASSPHRASE="$PASSPHRASE" HUNT_
 
 expect -c '
   set timeout 15
-  spawn bash -c 'bash "$HUNT_TEST_ROOT/core/session.sh" set-jar "$HUNT_TEST_LABEL" example.test < "$HUNT_TEST_COOKIE_JAR"'
-  expect -re "(?i).*passphrase.*:"
+  spawn bash -c "bash $env(HUNT_TEST_ROOT)/core/session.sh set-jar $env(HUNT_TEST_LABEL) example.test < $env(HUNT_TEST_COOKIE_JAR)"
   expect -re "(?i).*passphrase.*:"
   send "$env(HUNT_TEST_PASSPHRASE)\r"
   expect -re "(?i).*confirm passphrase.*:"
