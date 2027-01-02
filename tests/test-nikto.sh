@@ -42,6 +42,17 @@ if [ "${EXPECT_COOKIE:-0}" = "1" ]; then
 else
   ! grep -q '^STATIC-COOKIE=' "$config" || exit 85
 fi
+if [ "${EXPIRE_DURING_SCAN:-0}" = "1" ]; then
+  python3 - "$(dirname "$config")/session.json" <<'PYEOF'
+import json, sys
+path = sys.argv[1]
+payload = json.load(open(path, encoding="utf-8"))
+for cookie in payload["cookies"]:
+    if cookie["name"] == "sessionid":
+        cookie["expires"] = 1
+json.dump(payload, open(path, "w", encoding="utf-8"))
+PYEOF
+fi
 printf 'called\n' > "$NIKTO_MARKER"
 printf '+ /: X-Frame-Options header is missing\n+ Server: example\n' > "$output"
 NIKTO
@@ -71,7 +82,11 @@ case "$url" in
     ;;
   https://example.test/dashboard.php)
     printf 'HTTP/1.1 200 OK\r\n\r\n' > "$headers"
-    printf '%s' "${PREFLIGHT_BODY:-Logout}" > "$body"
+    if [ -n "${cookie_file:-}" ] && grep -q 'sessionid=' "$cookie_file"; then
+      printf '%s' "${PREFLIGHT_BODY:-Logout}" > "$body"
+    else
+      printf 'Login' > "$body"
+    fi
     printf '200'
     ;;
   *) exit 92 ;;
@@ -125,9 +140,37 @@ if grep -Fq -e 'fake-cookie-value' -e 'theme=dark' -e 'Logout' "$AUTH_EVIDENCE";
   echo "FAIL: authenticated endpoint evidence contains secret or response content"; exit 1
 fi
 
+if grep -Fq -e 'fake-cookie-value' -e 'theme=dark' -e 'Logout' "$AUTH_EVIDENCE"; then
+  echo "FAIL: authenticated endpoint evidence contains secret or response content"; exit 1
+fi
+
+rm -f "$NIKTO_MARKER"
+EXPIRE_DURING_SCAN=1 PATH="$FAKEBIN:$PATH" HOME="$FAKEHOME" HUNT_SCOPE_FILE="$TMP/scope.txt" \
+  HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" --auth >"$TMP/expiry-during-scan.out" 2>&1 || { cat "$TMP/expiry-during-scan.out"; echo "FAIL: Nikto run with mid-scan expiry simulation failed unexpectedly"; exit 1; }
+EXPIRY_EVIDENCE="$(find "$ROOT/runs/$LABEL" -path '*/nikto/output/authenticated-endpoint.txt' -type f | sort | tail -n1)"
+grep -q '^postflight=not_verified HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" --auth >"$TMP/expired.out" 2>&1; then
+  echo "FAIL: expired/unauthenticated session was accepted"; exit 1
+fi
+[ ! -f "$NIKTO_MARKER" ] || { echo "FAIL: Nikto ran after authentication preflight failed"; exit 1; }
+
+while IFS= read -r config_path; do
+  [ ! -e "$config_path" ] || { echo "FAIL: temporary Nikto config was not removed"; exit 1; }
+done < "$NIKTO_CONFIG_PATHS"
+
+printf 'host=other.example.test\n' > "$ROOT/private/sessions/metadata/$LABEL.meta"
 rm -f "$NIKTO_MARKER"
 if PATH="$FAKEBIN:$PATH" HOME="$FAKEHOME" HUNT_SCOPE_FILE="$TMP/scope.txt" \
-  PREFLIGHT_BODY="Login" HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" --auth >"$TMP/expired.out" 2>&1; then
+  HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" --auth >"$TMP/wrong-host.out" 2>&1; then
+  echo "FAIL: wrong-host session was accepted"; exit 1
+fi
+[ ! -f "$NIKTO_MARKER" ] || { echo "FAIL: Nikto ran with a wrong-host session"; exit 1; }
+
+echo "Nikto tests: 3 passed, 0 failed"
+ "$EXPIRY_EVIDENCE" || { cat "$TMP/expiry-during-scan.out"; echo "FAIL: mid-scan cookie expiry was not detected"; exit 1; }
+
+rm -f "$NIKTO_MARKER"
+if PATH="$FAKEBIN:$PATH" HOME="$FAKEHOME" HUNT_SCOPE_FILE="$TMP/scope.txt" \
+  PREFLIGHT_BODY="Login" HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" --auth >"$TMP/expired.out" 2>&1; then HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" --auth >"$TMP/expired.out" 2>&1; then
   echo "FAIL: expired/unauthenticated session was accepted"; exit 1
 fi
 [ ! -f "$NIKTO_MARKER" ] || { echo "FAIL: Nikto ran after authentication preflight failed"; exit 1; }
