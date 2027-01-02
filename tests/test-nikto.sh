@@ -94,7 +94,7 @@ printf 'fake-age-ciphertext\n' > "$ROOT/private/sessions/data/$LABEL.age"
 } > "$ROOT/targets/$LABEL/loot/auth/config.env"
 chmod 600 "$ROOT/targets/$LABEL/loot/auth/config.env"
 printf 'label=%s\nhost=example.test\npayload_version=1\n' "$LABEL" > "$ROOT/private/sessions/metadata/$LABEL.meta"
-printf '{"version":1,"label":"%s","host":"example.test","cookie":"Cookie: sessionid=fake-cookie-value; theme=dark"}\n' "$LABEL" > "$TMP/session.json"
+printf '{"version":2,"label":"%s","host":"example.test","cookies":[{"name":"sessionid","value":"fake-cookie-value","domain":"example.test","include_subdomains":false,"path":"/","secure":true,"expires":0},{"name":"theme","value":"dark","domain":"example.test","include_subdomains":false,"path":"/","secure":true,"expires":0}]}\n' "$LABEL" > "$TMP/session.json"
 export FAKE_SESSION_JSON="$TMP/session.json"
 
 PATH="$FAKEBIN:$PATH" HOME="$FAKEHOME" HUNT_SCOPE_FILE="$TMP/scope.txt" \
