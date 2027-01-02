@@ -218,6 +218,16 @@ grep -q 'cannot preserve its Path scope' "$TEST_TMP/restricted-cookie.out" || {
   exit 1
 }
 
+printf '{"version":1,"label":"%s","host":"example.test","cookie":"Cookie: old=legacy"}' "$LABEL" > "$FAKE_AGE_STORE"
+if PATH="$FAKEBIN:$PATH" bash "$ROOT/core/session.sh" get "$LABEL" example.test >"$TEST_TMP/legacy-cookie.out" 2>&1; then
+  echo "FAIL: legacy cookie session without scope metadata was accepted for authenticated use"
+  exit 1
+fi
+grep -q 'Legacy session lacks cookie-scope metadata' "$TEST_TMP/legacy-cookie.out" || {
+  echo "FAIL: legacy session rejection did not explain that re-login is required"
+  exit 1
+}
+
 
 [ "$(grep -c '^argv_clean=1$' "$FAKE_CURL_AUDIT")" -eq 4 ] || { echo "FAIL: a curl invocation exposed a credential or cookie in argv"; exit 1; }
 
