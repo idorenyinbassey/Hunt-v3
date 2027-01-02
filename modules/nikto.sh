@@ -162,6 +162,21 @@ PYEOF
   done
   [ "$AUTH_OK" -eq 1 ] || hunt_fatal "Authentication preflight exceeded five same-host redirects."
   echo "Authentication: verified (success marker found on $CURRENT_URL)"
+  AUTH_EVIDENCE="$OUT/authenticated-endpoint.txt"
+  SAFE_TEST_URL="$(python3 - "$CURRENT_URL" <<'PYEOF'
+import sys
+from urllib.parse import urlsplit
+p = urlsplit(sys.argv[1])
+print(f"{p.scheme}://{p.netloc}{p.path or '/'}")
+PYEOF
+)"
+  {
+    printf 'endpoint=%s\n' "$SAFE_TEST_URL"
+    printf 'preflight=verified\n'
+    printf 'preflight_http_status=%s\n' "$HTTP_CODE"
+    printf 'preflight_marker=matched\n'
+  } > "$AUTH_EVIDENCE"
+  chmod 600 "$AUTH_EVIDENCE"
 fi
 
 echo "Nikto target: https://$NORMALIZED:443"
@@ -181,6 +196,22 @@ if nikto -config "$CONFIG" -host "$NORMALIZED" -port 443 -ssl \
   EXIT_CODE=0
 else
   EXIT_CODE=$?
+fi
+
+if [ "$AUTHFLAG" -eq 1 ]; then
+  hunt_stop_check
+  POST_HTTP_CODE="$(curl -sS --connect-timeout 10 --max-time 20 \
+    -o "$AUTH_TMP/postflight.body" -w '%{http_code}' \
+    -H "@$AUTH_TMP/cookie.header" "$CURRENT_URL")" || POST_HTTP_CODE="000"
+  if [[ "$POST_HTTP_CODE" =~ ^2[0-9][0-9]$ ]] && grep -Fq -- "$SUCCESS_STRING" "$AUTH_TMP/postflight.body"; then
+    printf 'postflight=verified\npostflight_http_status=%s\npostflight_marker=matched\n' \
+      "$POST_HTTP_CODE" >> "$AUTH_EVIDENCE"
+    echo "Authentication postflight: verified"
+  else
+    printf 'postflight=not_verified\npostflight_http_status=%s\npostflight_marker=not_matched\n' \
+      "$POST_HTTP_CODE" >> "$AUTH_EVIDENCE"
+    hunt_warn "Authenticated endpoint could not be re-verified after Nikto; treat authenticated coverage as incomplete."
+  fi
 fi
 
 {
