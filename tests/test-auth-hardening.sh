@@ -185,7 +185,18 @@ assert payload["cookie"] == sys.argv[3]
 assert len(payload["cookies"]) == 1
 assert payload["cookies"][0]["name"] == "sessionid"
 assert payload["cookies"][0]["path"] == "/"
-print("PASS: encrypted session plaintext contains immutable label and host binding")
+print("PASS: encrypted session plaintext contains immutable label, host binding and cookie attributes")
+PYEOF
+
+PATH="$FAKEBIN:$PATH" bash "$ROOT/core/session.sh" get-nikto "$LABEL" example.test > "$TEST_TMP/nikto-session.json"
+python3 - "$TEST_TMP/nikto-session.json" <<'PYEOF'
+import json, sys
+payload = json.load(open(sys.argv[1], encoding="utf-8"))
+assert payload["version"] == 2
+assert payload["host"] == "example.test"
+assert payload["cookies"][0]["path"] == "/"
+assert payload["cookies"][0]["domain"] == "example.test"
+print("PASS: Nikto receives the authenticated cookie scope metadata")
 PYEOF
 
 [ "$(grep -c '^argv_clean=1$' "$FAKE_CURL_AUDIT")" -eq 4 ] || { echo "FAIL: a curl invocation exposed a credential or cookie in argv"; exit 1; }
