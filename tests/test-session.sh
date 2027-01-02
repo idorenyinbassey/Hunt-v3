@@ -17,6 +17,9 @@ DATAFILE="$TEST_ROOT/private/sessions/data/$LABEL.age"
 METAFILE="$TEST_ROOT/private/sessions/metadata/$LABEL.meta"
 
 SECRET_VALUE="s3cr3t-cookie-value-does-not-leak"
+COOKIE_JAR="$TEST_ROOT/cookies.txt"
+printf 'example.test\\tFALSE\\t/\\tTRUE\\t0\\tsessionid\\t%s\\n' "$SECRET_VALUE" > "$COOKIE_JAR"
+chmod 600 "$COOKIE_JAR"
 PASSPHRASE="correct-horse-battery-staple"
 
 SET_OUT="$(mktemp)"
@@ -27,13 +30,12 @@ trap 'rm -f "$SET_OUT" "$DELETE_OUT" "$GET_OUT" "$WRONG_HOST_OUT"; cleanup' EXIT
 
 # Pass paths as environment data, not interpolated Tcl source.
 export HUNT_TEST_ROOT="$TEST_ROOT" HUNT_TEST_LABEL="$LABEL"
-export HUNT_TEST_SECRET="$SECRET_VALUE" HUNT_TEST_PASSPHRASE="$PASSPHRASE"
+export HUNT_TEST_SECRET="$SECRET_VALUE" HUNT_TEST_PASSPHRASE="$PASSPHRASE" HUNT_TEST_COOKIE_JAR="$COOKIE_JAR"
 
 expect -c '
   set timeout 15
-  spawn bash "$env(HUNT_TEST_ROOT)/core/session.sh" set "$env(HUNT_TEST_LABEL)" example.test
-  expect "Secret: "
-  send "$env(HUNT_TEST_SECRET)\r"
+  spawn bash -c 'bash "$HUNT_TEST_ROOT/core/session.sh" set-jar "$HUNT_TEST_LABEL" example.test < "$HUNT_TEST_COOKIE_JAR"'
+  expect -re "(?i).*passphrase.*:"
   expect -re "(?i).*passphrase.*:"
   send "$env(HUNT_TEST_PASSPHRASE)\r"
   expect -re "(?i).*confirm passphrase.*:"
@@ -72,7 +74,7 @@ expect -c '
   spawn bash "$env(HUNT_TEST_ROOT)/core/session.sh" get "$env(HUNT_TEST_LABEL)" example.test
   expect -re "(?i).*passphrase.*:"
   send "$env(HUNT_TEST_PASSPHRASE)\r"
-  expect -exact "$env(HUNT_TEST_SECRET)"
+  expect -exact "Cookie: sessionid=$env(HUNT_TEST_SECRET)"
   expect eof
 ' >"$GET_OUT" 2>&1
 check $(grep -q "$SECRET_VALUE" "$GET_OUT" && echo 0 || echo 1) "get: encrypted payload decrypts for its bound host"
