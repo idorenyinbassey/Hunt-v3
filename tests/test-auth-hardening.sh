@@ -111,7 +111,7 @@ if [ -n "$out" ]; then
   esac
 fi
 if [ -n "$jar" ] && [ ! -f "$jar" ]; then
-  printf 'example.test\tFALSE\t/\tTRUE\t0\tsessionid\tfake-cookie-value\nexample.test\tFALSE\t/\tFALSE\t0\ttheme\tdark\n' > "$jar"
+  printf 'example.test\tFALSE\t/\tTRUE\t0\tsessionid\tfake-cookie-value\nexample.test\tFALSE\t/\tFALSE\t0\ttheme\tdark\nexample.test\tFALSE\t/\tFALSE\t1\tstale\told\n' > "$jar"
 fi
 [ "$want_code" -eq 1 ] && printf '200'
 exit 0
@@ -187,6 +187,7 @@ assert payload["cookies"][0]["name"] == "sessionid"
 assert payload["cookies"][0]["path"] == "/"
 assert payload["cookies"][1]["name"] == "theme"
 assert payload["cookies"][1]["value"] == "dark"
+assert all(cookie["name"] != "stale" for cookie in payload["cookies"])
 print("PASS: encrypted session plaintext contains immutable label, host binding and cookie attributes")
 PYEOF
 
