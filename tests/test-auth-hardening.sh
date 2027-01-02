@@ -202,6 +202,23 @@ assert payload["cookies"][0]["domain"] == "example.test"
 print("PASS: Nikto receives the authenticated cookie scope metadata")
 PYEOF
 
+python3 - "$FAKE_AGE_STORE" <<'PYEOF'
+import json, sys
+path = sys.argv[1]
+payload = json.load(open(path, encoding="utf-8"))
+payload["cookies"][0]["path"] = "/dashboard"
+json.dump(payload, open(path, "w", encoding="utf-8"))
+PYEOF
+if PATH="$FAKEBIN:$PATH" bash "$ROOT/core/session.sh" get "$LABEL" example.test >"$TEST_TMP/restricted-cookie.out" 2>&1; then
+  echo "FAIL: generic authenticated session retrieval ignored a restricted cookie Path"
+  exit 1
+fi
+grep -q 'cannot preserve its Path scope' "$TEST_TMP/restricted-cookie.out" || {
+  echo "FAIL: restricted cookie Path was rejected without a clear explanation"
+  exit 1
+}
+
+
 [ "$(grep -c '^argv_clean=1$' "$FAKE_CURL_AUDIT")" -eq 4 ] || { echo "FAIL: a curl invocation exposed a credential or cookie in argv"; exit 1; }
 
 # Auth status banners must say only enabled/none, never interpolate a cookie.
