@@ -76,7 +76,7 @@ def main():
         result = build_static_cookie(payload, sys.argv[2])
         if len(sys.argv) == 4:
             valid = [c for c in payload["cookies"] if not c.get("expires") or c["expires"] > int(time.time())]
-            header = "Cookie: " + "; ".join(c["name"] + "=" + c["value"] for c in valid) + "\\n"
+            header = "Cookie: " + "; ".join(c["name"] + "=" + c["value"] for c in valid) + "\n"
             with open(sys.argv[3], "w", encoding="utf-8") as stream:
                 stream.write(header)
             os.chmod(sys.argv[3], 0o600)
