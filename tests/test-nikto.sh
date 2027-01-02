@@ -119,6 +119,107 @@ PATH="$FAKEBIN:$PATH" HOME="$FAKEHOME" HUNT_SCOPE_FILE="$TMP/scope.txt" \
   HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" --auth >"$TMP/auth.out" 2>&1 || { cat "$TMP/auth.out"; echo "FAIL: authenticated Nikto invocation failed"; exit 1; }
 [ -f "$NIKTO_MARKER" ] || { cat "$TMP/auth.out"; echo "FAIL: authenticated fake Nikto was not called"; exit 1; }
 grep -q 'Authentication: verified' "$TMP/auth.out" || { cat "$TMP/auth.out"; echo "FAIL: authentication preflight was not confirmed"; exit 1; }
+AUTH_EVIDENCE="$(find "$ROOT/runs/$LABEL" -path '*/nikto/output/authenticated-endpoint.txt' -type f | tail -n1)"
+[ -s "$AUTH_EVIDENCE" ] || { echo "FAIL: authenticated endpoint evidence was not written"; exit 1; }
+grep -q '^preflight=verified
+# A missing login marker must stop before Nikto is launched.
+rm -f "$NIKTO_MARKER"
+if PATH="$FAKEBIN:$PATH" HOME="$FAKEHOME" HUNT_SCOPE_FILE="$TMP/scope.txt" \
+  PREFLIGHT_BODY="Login" HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" --auth >"$TMP/expired.out" 2>&1; then
+  echo "FAIL: expired/unauthenticated session was accepted"; exit 1
+fi
+[ ! -f "$NIKTO_MARKER" ] || { echo "FAIL: Nikto ran after authentication preflight failed"; exit 1; }
+
+while IFS= read -r config_path; do
+  [ ! -e "$config_path" ] || { echo "FAIL: temporary Nikto config was not removed"; exit 1; }
+done < "$NIKTO_CONFIG_PATHS"
+
+# Exact host binding is mandatory.
+printf 'host=other.example.test\n' > "$ROOT/private/sessions/metadata/$LABEL.meta"
+rm -f "$NIKTO_MARKER"
+if PATH="$FAKEBIN:$PATH" HOME="$FAKEHOME" HUNT_SCOPE_FILE="$TMP/scope.txt" \
+  HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" --auth >"$TMP/wrong-host.out" 2>&1; then
+  echo "FAIL: wrong-host session was accepted"; exit 1
+fi
+[ ! -f "$NIKTO_MARKER" ] || { echo "FAIL: Nikto ran with a wrong-host session"; exit 1; }
+
+echo "Nikto tests: 3 passed, 0 failed"
+ "$AUTH_EVIDENCE" || { cat "$AUTH_EVIDENCE"; echo "FAIL: preflight evidence missing"; exit 1; }
+grep -q '^preflight_http_status=200
+# A missing login marker must stop before Nikto is launched.
+rm -f "$NIKTO_MARKER"
+if PATH="$FAKEBIN:$PATH" HOME="$FAKEHOME" HUNT_SCOPE_FILE="$TMP/scope.txt" \
+  PREFLIGHT_BODY="Login" HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" --auth >"$TMP/expired.out" 2>&1; then
+  echo "FAIL: expired/unauthenticated session was accepted"; exit 1
+fi
+[ ! -f "$NIKTO_MARKER" ] || { echo "FAIL: Nikto ran after authentication preflight failed"; exit 1; }
+
+while IFS= read -r config_path; do
+  [ ! -e "$config_path" ] || { echo "FAIL: temporary Nikto config was not removed"; exit 1; }
+done < "$NIKTO_CONFIG_PATHS"
+
+# Exact host binding is mandatory.
+printf 'host=other.example.test\n' > "$ROOT/private/sessions/metadata/$LABEL.meta"
+rm -f "$NIKTO_MARKER"
+if PATH="$FAKEBIN:$PATH" HOME="$FAKEHOME" HUNT_SCOPE_FILE="$TMP/scope.txt" \
+  HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" --auth >"$TMP/wrong-host.out" 2>&1; then
+  echo "FAIL: wrong-host session was accepted"; exit 1
+fi
+[ ! -f "$NIKTO_MARKER" ] || { echo "FAIL: Nikto ran with a wrong-host session"; exit 1; }
+
+echo "Nikto tests: 3 passed, 0 failed"
+ "$AUTH_EVIDENCE" || { cat "$AUTH_EVIDENCE"; echo "FAIL: preflight status missing"; exit 1; }
+grep -q '^postflight=verified
+# A missing login marker must stop before Nikto is launched.
+rm -f "$NIKTO_MARKER"
+if PATH="$FAKEBIN:$PATH" HOME="$FAKEHOME" HUNT_SCOPE_FILE="$TMP/scope.txt" \
+  PREFLIGHT_BODY="Login" HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" --auth >"$TMP/expired.out" 2>&1; then
+  echo "FAIL: expired/unauthenticated session was accepted"; exit 1
+fi
+[ ! -f "$NIKTO_MARKER" ] || { echo "FAIL: Nikto ran after authentication preflight failed"; exit 1; }
+
+while IFS= read -r config_path; do
+  [ ! -e "$config_path" ] || { echo "FAIL: temporary Nikto config was not removed"; exit 1; }
+done < "$NIKTO_CONFIG_PATHS"
+
+# Exact host binding is mandatory.
+printf 'host=other.example.test\n' > "$ROOT/private/sessions/metadata/$LABEL.meta"
+rm -f "$NIKTO_MARKER"
+if PATH="$FAKEBIN:$PATH" HOME="$FAKEHOME" HUNT_SCOPE_FILE="$TMP/scope.txt" \
+  HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" --auth >"$TMP/wrong-host.out" 2>&1; then
+  echo "FAIL: wrong-host session was accepted"; exit 1
+fi
+[ ! -f "$NIKTO_MARKER" ] || { echo "FAIL: Nikto ran with a wrong-host session"; exit 1; }
+
+echo "Nikto tests: 3 passed, 0 failed"
+ "$AUTH_EVIDENCE" || { cat "$AUTH_EVIDENCE"; echo "FAIL: postflight evidence missing"; exit 1; }
+grep -q '^postflight_http_status=200
+# A missing login marker must stop before Nikto is launched.
+rm -f "$NIKTO_MARKER"
+if PATH="$FAKEBIN:$PATH" HOME="$FAKEHOME" HUNT_SCOPE_FILE="$TMP/scope.txt" \
+  PREFLIGHT_BODY="Login" HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" --auth >"$TMP/expired.out" 2>&1; then
+  echo "FAIL: expired/unauthenticated session was accepted"; exit 1
+fi
+[ ! -f "$NIKTO_MARKER" ] || { echo "FAIL: Nikto ran after authentication preflight failed"; exit 1; }
+
+while IFS= read -r config_path; do
+  [ ! -e "$config_path" ] || { echo "FAIL: temporary Nikto config was not removed"; exit 1; }
+done < "$NIKTO_CONFIG_PATHS"
+
+# Exact host binding is mandatory.
+printf 'host=other.example.test\n' > "$ROOT/private/sessions/metadata/$LABEL.meta"
+rm -f "$NIKTO_MARKER"
+if PATH="$FAKEBIN:$PATH" HOME="$FAKEHOME" HUNT_SCOPE_FILE="$TMP/scope.txt" \
+  HUNT_AI_AUTONOMOUS=1 bash "$ROOT/modules/nikto.sh" example.test "$LABEL" --auth >"$TMP/wrong-host.out" 2>&1; then
+  echo "FAIL: wrong-host session was accepted"; exit 1
+fi
+[ ! -f "$NIKTO_MARKER" ] || { echo "FAIL: Nikto ran with a wrong-host session"; exit 1; }
+
+echo "Nikto tests: 3 passed, 0 failed"
+ "$AUTH_EVIDENCE" || { cat "$AUTH_EVIDENCE"; echo "FAIL: postflight status missing"; exit 1; }
+if grep -q 'fake-cookie-value\|theme=dark\|Logout' "$AUTH_EVIDENCE"; then
+  echo "FAIL: authenticated endpoint evidence contains secret or response content"; exit 1
+fi
 
 # A missing login marker must stop before Nikto is launched.
 rm -f "$NIKTO_MARKER"
