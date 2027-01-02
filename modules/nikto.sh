@@ -50,37 +50,9 @@ if [ "$AUTHFLAG" = "1" ]; then
   [ ! -L "$SESSION_META" ] && [ ! -L "$SESSION_DATA" ] && [ -s "$SESSION_META" ] && [ -s "$SESSION_DATA" ] || hunt_fatal "Authenticated Nikto requires a complete saved session."
   SESSION_HOST="$(awk -F= '$1=="host" {print $2; exit}' "$SESSION_META")"
   [ "$SESSION_HOST" = "$NORMALIZED" ] || hunt_fatal "Saved session is not bound to the exact Nikto target host."
-  COOKIE_LINE="$(bash "$ROOT/core/session.sh" get "$T" "$NORMALIZED")" || hunt_fatal "Could not decrypt the host-bound session."
-  printf '%s\n' "$COOKIE_LINE" > "$AUTH_TMP/cookie.header"
-  chmod 600 "$AUTH_TMP/cookie.header"
-  unset COOKIE_LINE
-  python3 - "$AUTH_TMP/cookie.header" "$CONFIG" <<'PYEOF'
-import http.cookies, pathlib, re, sys
-cookie_path, config_path = map(pathlib.Path, sys.argv[1:])
-header = cookie_path.read_text(encoding="utf-8").strip()
-if header.lower().startswith("cookie:"):
-    header = header.split(":", 1)[1].strip()
-if not header or any(ord(c) < 0x20 or ord(c) == 0x7f for c in header):
-    raise SystemExit("Stored cookie header is invalid.")
-jar = http.cookies.SimpleCookie()
-try:
-    jar.load(header)
-except Exception:
-    raise SystemExit("Stored cookie header could not be parsed.")
-if not jar:
-    raise SystemExit("Stored cookie header contains no usable cookies.")
-parts = []
-name_re = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
-value_re = re.compile(r"[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]*")
-for name, morsel in jar.items():
-    value = morsel.value
-    if not name_re.fullmatch(name) or not value_re.fullmatch(value):
-        raise SystemExit("Stored cookie contains characters unsafe for Nikto config.")
-    parts.append(f'"{name}={value}"')
-config = config_path.read_text(encoding="utf-8")
-config += "\nSTATIC-COOKIE=" + ";".join(parts) + "\n"
-config_path.write_text(config, encoding="utf-8")
-PYEOF
+  bash "$ROOT/core/session.sh" get-nikto "$T" "$NORMALIZED" > "$AUTH_TMP/session.json" || hunt_fatal "Could not decrypt the scoped host-bound session; refresh the login."
+  chmod 600 "$AUTH_TMP/session.json"
+  python3 "$ROOT/core/nikto_cookie_policy.py" "$AUTH_TMP/session.json" "$NORMALIZED" "$AUTH_TMP/cookie.header" >> "$CONFIG" || hunt_fatal "Saved cookies cannot be used safely by Nikto; see the cookie policy error above."
   AUTH_CONFIG="$ROOT/targets/$T/loot/auth/config.env"
   [ -f "$AUTH_CONFIG" ] && [ ! -L "$AUTH_CONFIG" ] || hunt_fatal "Authenticated Nikto requires saved login verification settings; configure them with modules/auth.sh $T login."
   python3 - "$AUTH_CONFIG" "$AUTH_TMP/test-url" "$AUTH_TMP/success-marker" <<'PYEOF'
