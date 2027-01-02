@@ -172,9 +172,13 @@ fi
 
 if [ "$AUTHFLAG" -eq 1 ]; then
   hunt_stop_check
-  POST_HTTP_CODE="$(curl -sS --connect-timeout 10 --max-time 20 \
-    -D "$AUTH_TMP/postflight.headers" -o "$AUTH_TMP/postflight.body" -w '%{http_code}' \
-    -H "@$AUTH_TMP/cookie.header" "$CURRENT_URL")" || POST_HTTP_CODE="000"
+  if python3 "$ROOT/core/nikto_cookie_policy.py" "$AUTH_TMP/session.json" "$NORMALIZED" "$AUTH_TMP/postflight.cookie.header" >/dev/null; then
+    POST_HTTP_CODE="$(curl -sS --connect-timeout 10 --max-time 20 \
+      -D "$AUTH_TMP/postflight.headers" -o "$AUTH_TMP/postflight.body" -w '%{http_code}' \
+      -H "@$AUTH_TMP/postflight.cookie.header" "$CURRENT_URL")" || POST_HTTP_CODE="000"
+  else
+    POST_HTTP_CODE="000"
+  fi
   if [[ "$POST_HTTP_CODE" =~ ^2[0-9][0-9]$ ]] && grep -Fq -- "$SUCCESS_STRING" "$AUTH_TMP/postflight.body"; then
     printf 'postflight=verified\npostflight_http_status=%s\npostflight_marker=matched\n' \
       "$POST_HTTP_CODE" >> "$AUTH_EVIDENCE"
