@@ -33,7 +33,7 @@ def main():
             raise SystemExit("Cookie jar contains invalid control characters.")
         if not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", name):
             raise SystemExit("Cookie jar contains an invalid cookie name.")
-        if not re.fullmatch(r"[\\x21\\x23-\\x2B\\x2D-\\x3A\\x3C-\\x5B\\x5D-\\x7E]*", value):
+        if not re.fullmatch(r"[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]*", value):
             raise SystemExit("Cookie jar contains a cookie value unsafe for HTTP headers.")
         try:
             expiry = int(expires or "0")
