@@ -154,7 +154,7 @@ META="$ROOT/private/sessions/metadata/$LABEL.meta"
 [ -f "$SESSION" ] || { echo "FAIL: encrypted session file was not created"; exit 1; }
 [ -f "$META" ] || { echo "FAIL: session metadata was not created"; exit 1; }
 grep -qx "host=example.test" "$META" || { echo "FAIL: session metadata is not bound to the login host"; exit 1; }
-grep -qx "payload_version=1" "$META" || { echo "FAIL: session metadata lacks encrypted payload version"; exit 1; }
+grep -qx "payload_version=2" "$META" || { echo "FAIL: session metadata lacks encrypted payload version"; exit 1; }
 [ "$(stat -c '%a' "$CONFIG")" = "600" ] || { echo "FAIL: auth config permissions are not 600"; exit 1; }
 [ "$(stat -c '%a' "$SESSION")" = "600" ] || { echo "FAIL: session permissions are not 600"; exit 1; }
 
@@ -178,10 +178,13 @@ grep -q 'Session looks valid' "$TEST_TMP/auth-test-output" || {
 python3 - "$FAKE_AGE_STORE" "$LABEL" "$FAKE_EXPECT_COOKIE" <<'PYEOF'
 import json, sys
 payload = json.load(open(sys.argv[1], encoding="utf-8"))
-assert payload["version"] == 1
+assert payload["version"] == 2
 assert payload["label"] == sys.argv[2]
 assert payload["host"] == "example.test"
 assert payload["cookie"] == sys.argv[3]
+assert len(payload["cookies"]) == 1
+assert payload["cookies"][0]["name"] == "sessionid"
+assert payload["cookies"][0]["path"] == "/"
 print("PASS: encrypted session plaintext contains immutable label and host binding")
 PYEOF
 
