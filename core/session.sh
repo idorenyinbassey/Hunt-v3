@@ -206,6 +206,15 @@ if payload.get("version") == 2:
              (not c.get("expires") or int(c["expires"]) > int(time.time()))]
     if not valid:
         raise SystemExit("All saved session cookies have expired; log in again.")
+    if expected_host:
+        for item in valid:
+            domain = str(item.get("domain", "")).lstrip(".").lower()
+            path = item.get("path")
+            subdomains = item.get("include_subdomains") is True
+            if path != "/":
+                raise SystemExit("Saved session contains a Path-restricted cookie; current HUNT modules cannot preserve its Path scope.")
+            if expected_host != domain and not (subdomains and expected_host.endswith("." + domain)):
+                raise SystemExit("Saved cookie domain does not match the exact requested host.")
     cookie = "Cookie: " + "; ".join(str(c["name"]) + "=" + str(c["value"]) for c in valid)
 else:
     cookie = payload.get("cookie")
