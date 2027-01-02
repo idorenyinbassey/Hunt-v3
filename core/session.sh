@@ -312,6 +312,6 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
     get)    session_get "$label" "${3:-}" ;;
     get-nikto) session_get_nikto "$label" "${3:-}" ;;
     delete) session_delete "$label" ;;
-    *) echo "Usage: session.sh <set|set-stdin|list|show|get|delete> [label] [host for set/set-stdin/get]"; exit 1 ;;
+    *) echo "Usage: session.sh <set|set-stdin|set-jar|list|show|get|get-nikto|delete> [label] [host]"; exit 1 ;;
   esac
 fi
