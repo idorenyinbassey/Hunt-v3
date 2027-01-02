@@ -45,9 +45,10 @@ class NiktoCookiePolicyTests(unittest.TestCase):
         self.assertIn("PHPSESSID=abc123", result)
 
     def test_expired_cookie_is_not_sent(self):
-        result = build_static_cookie(self.payload(cookie(expires=99)),
+        result = build_static_cookie(self.payload(cookie(expires=99), cookie("live", "still-valid")),
                                      "example.test", now=100)
         self.assertNotIn("PHPSESSID", result)
+        self.assertIn("live=still-valid", result)
 
     def test_all_expired_cookies_are_rejected(self):
         with self.assertRaisesRegex(CookiePolicyError, "All saved session cookies"):
