@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Offline tests for autonomous Nikto execution and host-bound cookie config.
 set -Eeuo pipefail
-ROOT="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")/.." && pwd -P)"
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 TMP="$(mktemp -d)"
 LABEL="nikto-test-$$"
 FAKEBIN="$TMP/bin"
@@ -20,24 +20,24 @@ cat > "$FAKEBIN/nikto" <<'NIKTO'
 config=""
 output=""
 args=("$@")
-for ((i=0; i<\${#args[@]}; i++)); do
-  case "\${args[$i]}" in
-    -config) config="\${args[$((i+1))]}" ;;
-    -output) output="\${args[$((i+1))]}" ;;
+for ((i=0; i<${#args[@]}; i++)); do
+  case "${args[$i]}" in
+    -config) config="${args[$((i+1))]}" ;;
+    -output) output="${args[$((i+1))]}" ;;
   esac
 done
 [ -n "$config" ] && [ -f "$config" ] || exit 81
-for arg in "\${args[@]}"; do
+for arg in "${args[@]}"; do
   case "$arg" in *fake-cookie-value*|*theme=dark*) exit 86 ;; esac
 done
 printf '%s\n' "$config" >> "$NIKTO_CONFIG_PATHS"
 grep -q '^UPDATES=no$' "$config" || exit 82
 for required in -host -port -ssl -nointeractive -nocheck -maxtime -Pause -timeout -Tuning; do
   found=0
-  for arg in "\${args[@]}"; do [ "$arg" = "$required" ] && found=1; done
+  for arg in "${args[@]}"; do [ "$arg" = "$required" ] && found=1; done
   [ "$found" -eq 1 ] || exit 83
 done
-if [ "\${EXPECT_COOKIE:-0}" = "1" ]; then
+if [ "${EXPECT_COOKIE:-0}" = "1" ]; then
   grep -Fq 'STATIC-COOKIE="sessionid=fake-cookie-value";"theme=dark"' "$config" || exit 84
 else
   ! grep -q '^STATIC-COOKIE=' "$config" || exit 85
@@ -47,7 +47,7 @@ printf '+ /: X-Frame-Options header is missing\n+ Server: example\n' > "$output"
 NIKTO
 cat > "$FAKEBIN/age" <<'AGE'
 #!/usr/bin/env bash
-[ "\${1:-}" = "-d" ] || exit 1
+[ "${1:-}" = "-d" ] || exit 1
 cat "$FAKE_SESSION_JSON"
 AGE
 cat > "$FAKEBIN/curl" <<'CURL'
@@ -58,7 +58,7 @@ while [ "$#" -gt 0 ]; do
     -D) headers="$2"; shift 2 ;;
     -o) body="$2"; shift 2 ;;
     -w) shift 2 ;;
-    -H) cookie_file="\${2#@}"; [ -f "$cookie_file" ] && grep -q '^Cookie:' "$cookie_file" || exit 91; shift 2 ;;
+    -H) cookie_file="${2#@}"; [ -f "$cookie_file" ] && grep -q '^Cookie:' "$cookie_file" || exit 91; shift 2 ;;
     -*) shift ;;
     *) url="$1"; shift ;;
   esac
@@ -71,7 +71,7 @@ case "$url" in
     ;;
   https://example.test/dashboard.php)
     printf 'HTTP/1.1 200 OK\r\n\r\n' > "$headers"
-    printf '%s' "\${PREFLIGHT_BODY:-Logout}" > "$body"
+    printf '%s' "${PREFLIGHT_BODY:-Logout}" > "$body"
     printf '200'
     ;;
   *) exit 92 ;;
