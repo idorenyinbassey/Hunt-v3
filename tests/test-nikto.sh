@@ -93,7 +93,7 @@ printf 'fake-age-ciphertext\n' > "$ROOT/private/sessions/data/$LABEL.age"
   printf 'SUCCESS_STRING=%s\n' "$(printf '%s' 'Logout' | base64 | tr -d '\n')"
 } > "$ROOT/targets/$LABEL/loot/auth/config.env"
 chmod 600 "$ROOT/targets/$LABEL/loot/auth/config.env"
-printf 'label=%s\nhost=example.test\npayload_version=1\n' "$LABEL" > "$ROOT/private/sessions/metadata/$LABEL.meta"
+printf 'label=%s\nhost=example.test\npayload_version=2\n' "$LABEL" > "$ROOT/private/sessions/metadata/$LABEL.meta"
 printf '{"version":2,"label":"%s","host":"example.test","cookies":[{"name":"sessionid","value":"fake-cookie-value","domain":"example.test","include_subdomains":false,"path":"/","secure":true,"expires":0},{"name":"theme","value":"dark","domain":"example.test","include_subdomains":false,"path":"/","secure":true,"expires":0}]}\n' "$LABEL" > "$TMP/session.json"
 export FAKE_SESSION_JSON="$TMP/session.json"
 
