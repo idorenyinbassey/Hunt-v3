@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Convert curl's Netscape cookie jar into a host-bound encrypted payload."""
 import json
+import re
 import sys
 import time
 
@@ -30,6 +31,10 @@ def main():
             raise SystemExit("Cookie jar contains an invalid or ambiguous cookie.")
         if any(ord(ch) < 0x21 or ord(ch) == 0x7f for ch in name + value + path + domain):
             raise SystemExit("Cookie jar contains invalid control characters.")
+        if not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", name):
+            raise SystemExit("Cookie jar contains an invalid cookie name.")
+        if not re.fullmatch(r"[\\x21\\x23-\\x2B\\x2D-\\x3A\\x3C-\\x5B\\x5D-\\x7E]*", value):
+            raise SystemExit("Cookie jar contains a cookie value unsafe for HTTP headers.")
         try:
             expiry = int(expires or "0")
         except ValueError:
