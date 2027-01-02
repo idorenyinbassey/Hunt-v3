@@ -197,6 +197,8 @@ if not isinstance(host, str):
     raise SystemExit("Encrypted session host binding is invalid.")
 if expected_host and host != expected_host:
     raise SystemExit("Encrypted session host binding does not match the requested target.")
+if payload.get("version") == 1 and expected_host:
+    raise SystemExit("Legacy session lacks cookie-scope metadata; log in again before authenticated testing.")
 if payload.get("version") == 2:
     import time
     items = payload.get("cookies")
