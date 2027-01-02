@@ -60,7 +60,7 @@ check $([ "$PERM" = "600" ] && echo 0 || echo 1) "set: ciphertext file has 600 p
 SHOW_OUT="$(HUNT_TEST_ROOT="$TEST_ROOT" bash -c 'source "$HUNT_TEST_ROOT/core/common.sh"; source "$HUNT_TEST_ROOT/core/logging.sh"; HUNT_ROOT="$HUNT_TEST_ROOT"; source "$HUNT_TEST_ROOT/core/session.sh"; session_show "$HUNT_TEST_LABEL"')"
 check $(printf '%s' "$SHOW_OUT" | grep -q "^label=$LABEL$" && echo 0 || echo 1) "show: metadata contains the label"
 check $(printf '%s' "$SHOW_OUT" | grep -q '^host=example.test$' && echo 0 || echo 1) "show: metadata displays the host binding"
-check $(printf '%s' "$SHOW_OUT" | grep -q '^payload_version=2 && echo 0 || echo 1) "show: metadata marks encrypted payload version"
+check $(printf '%s' "$SHOW_OUT" | grep -q '^payload_version=2
 LIST_OUT="$(HUNT_TEST_ROOT="$TEST_ROOT" bash -c 'HUNT_ROOT="$HUNT_TEST_ROOT"; source "$HUNT_TEST_ROOT/core/common.sh"; source "$HUNT_TEST_ROOT/core/logging.sh"; source "$HUNT_TEST_ROOT/core/session.sh"; session_list')"
 check $(printf '%s' "$LIST_OUT" | grep -qx "$LABEL" && echo 0 || echo 1) "list: shows the stored label"
 
